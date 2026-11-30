@@ -115,7 +115,7 @@ function templateStats(tasks: TaskInstance[] | undefined): Record<string, Templa
     if (t.status === 'submitted') s.review++
     else if (t.status === 'completed' || t.status === 'approved') s.done++
     else if (t.status === 'missed') s.missed++
-    else s.open++
+    else if (t.status !== 'cancelled') s.open++
     if (!s.last || t.created_at > s.last) s.last = t.created_at
   }
   return out
@@ -132,6 +132,8 @@ function TemplatesPanel() {
   const [editing, setEditing] = useState<TaskTemplate | null | 'new'>(null)
   // template id awaiting "Run now" confirmation
   const [runConfirm, setRunConfirm] = useState<string | null>(null)
+  // template awaiting delete confirmation
+  const [deleting, setDeleting] = useState<TaskTemplate | null>(null)
   const stats = templateStats(tasks)
   const { data: roles } = useRoles()
   const roleLabel = (id: string) => (roles ?? []).find((r) => r.id === id)?.name ?? 'a removed role'
@@ -306,12 +308,9 @@ function TemplatesPanel() {
               <PencilSimple size={13} /> Edit
             </button>
             <button
-              onClick={() =>
-                del.mutate(t.id, {
-                  onSuccess: () => toast(`Template “${t.title}” deleted`),
-                  onError: (e) => toast(e.message, 'error'),
-                })
-              }
+              onClick={() => setDeleting(t)}
+              title="Delete this template"
+              aria-label={`Delete template ${t.title}`}
               className="rounded-lg p-1.5 text-danger"
             >
               <Trash size={15} />
@@ -321,6 +320,63 @@ function TemplatesPanel() {
       </div>
       {editing && (
         <TemplateEditor template={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />
+      )}
+      {deleting && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-navy/50 p-3 sm:p-6">
+          <div className="w-[460px] max-w-full animate-fade rounded-[20px] bg-white p-6 shadow-[0_30px_80px_rgba(0,0,0,.3)]">
+            <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-danger-soft">
+              <Trash size={21} weight="fill" color="#E5484D" />
+            </div>
+            <h3 className="font-display text-[17px] font-bold">Delete this template?</h3>
+            <div className="mt-1.5 text-[13px] leading-relaxed text-slate">
+              <b>“{deleting.title}”</b> will be removed permanently and cannot be restored.
+              {deleting.recurrence && deleting.recurrence.freq !== 'ad_hoc'
+                ? ' The scheduler stops creating tasks from it.'
+                : ''}
+            </div>
+            <div className="mt-3 rounded-xl bg-canvas p-3 text-[12px] leading-relaxed text-slate">
+              {(() => {
+                const s = stats[deleting.id]
+                if (!s) return 'No tasks have been created from this template.'
+                return (
+                  <>
+                    The {s.total} task{s.total === 1 ? '' : 's'} already created from it{' '}
+                    {s.total === 1 ? 'is' : 'are'} kept
+                    {s.open > 0 ? (
+                      <>
+                        , including <b>{s.open} still open</b> that staff can keep working on
+                      </>
+                    ) : null}
+                    . They show as “template deleted” in Admin → Tasks.
+                  </>
+                )
+              })()}
+            </div>
+            <div className="mt-5 flex gap-2.5">
+              <button
+                onClick={() => setDeleting(null)}
+                className="flex-1 rounded-xl border border-ink/15 bg-white p-3 text-[13.5px] font-semibold text-slate"
+              >
+                Keep it
+              </button>
+              <button
+                disabled={del.isPending}
+                onClick={() =>
+                  del.mutate(deleting.id, {
+                    onSuccess: () => {
+                      toast(`Template “${deleting.title}” deleted`)
+                      setDeleting(null)
+                    },
+                    onError: (e) => toast(e.message, 'error'),
+                  })
+                }
+                className="flex-[1.4] rounded-xl bg-danger p-3 text-[13.5px] font-bold text-white disabled:opacity-50"
+              >
+                {del.isPending ? 'Deleting…' : 'Delete template'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )

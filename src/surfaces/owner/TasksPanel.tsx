@@ -396,7 +396,7 @@ export default function TasksPanel() {
                   {(open || t.status === 'missed') && (
                     <button
                       onClick={() => setEditing(t)}
-                      title="Edit due date, assignee, priority"
+                      title="Edit this task: role, person, due time, review, evidence, checklist…"
                       className="rounded-lg p-1.5 text-slate hover:bg-canvas"
                     >
                       <PencilSimple size={16} />
