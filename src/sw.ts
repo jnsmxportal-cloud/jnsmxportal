@@ -6,7 +6,8 @@ import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from
 import { NavigationRoute, registerRoute } from 'workbox-routing'
 import { CacheFirst, NetworkFirst, StaleWhileRevalidate } from 'workbox-strategies'
 
-// activation is user-driven: the app posts SKIP_WAITING when the user accepts the update
+// the app posts SKIP_WAITING when it is safe to switch versions (lib/autoUpdate.ts): straight
+// away when idle, otherwise once the member has finished what they were doing
 clientsClaim()
 
 precacheAndRoute(self.__WB_MANIFEST)
