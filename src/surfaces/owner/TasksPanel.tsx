@@ -12,7 +12,6 @@ import {
   XCircle,
 } from '@phosphor-icons/react'
 import { Card, PrioBadge } from '../../components/ui'
-import { DateTimeField, HoursField } from '../../components/TimeField'
 import { useToast } from '../../components/Toast'
 import { useAuth } from '../../auth/AuthProvider'
 import { useTasks } from '../../data/hooks'
@@ -23,10 +22,9 @@ import {
   useCancelReasons,
   useDeleteTask,
   useSetTaskStatus,
-  useUpdateTask,
 } from '../../data/taskAdmin'
 import { dueLabel, timeAgo } from '../../lib/format'
-import type { TaskInstance, TaskPriority } from '../../lib/types'
+import type { TaskInstance } from '../../lib/types'
 import {
   ReopenModal,
   statusStyleOf,
@@ -34,9 +32,9 @@ import {
   useKindMeta,
   useNames,
   useAssigneeLabel,
-  useStorePeople,
 } from './shared'
 import { TaskDetailModal } from './TaskDetailModal'
+import TaskEditModal from './TaskEditModal'
 
 /**
  * Admin → Tasks: every task instance in the org (scheduler-generated, one-off, Run now and
@@ -92,17 +90,6 @@ const ageOptions: { id: AgeFilter; label: string }[] = [
   { id: '7', label: 'Older than 7 days' },
   { id: '30', label: 'Older than 30 days' },
 ]
-
-/** ISO → the local 'YYYY-MM-DDTHH:MM' the DateTimeField edits */
-function toLocalInput(iso: string | null): string {
-  return iso ? format(new Date(iso), "yyyy-MM-dd'T'HH:mm") : ''
-}
-
-/** whole hours between due and cutoff, or null when the task never escalates */
-function hoursBetween(due: string | null, cutoff: string | null): number | null {
-  if (!due || !cutoff) return null
-  return Math.max(0, Math.round((new Date(cutoff).getTime() - new Date(due).getTime()) / 3600_000))
-}
 
 export default function TasksPanel() {
   const { stores } = useAuth()
@@ -614,126 +601,6 @@ function BulkTaskModal({
               : del
                 ? `Delete ${n === 1 ? 'task' : `${n} tasks`}`
                 : `Cancel ${n === 1 ? 'task' : `${n} tasks`}`}
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-const prios: TaskPriority[] = ['low', 'medium', 'high', 'critical']
-
-function TaskEditModal({ task, onClose }: { task: TaskInstance; onClose: () => void }) {
-  const toast = useToast()
-  const update = useUpdateTask()
-  const { storeName } = useNames()
-  const [title, setTitle] = useState(task.title)
-  const [priority, setPriority] = useState<TaskPriority>(task.priority)
-  const [due, setDue] = useState(toLocalInput(task.due_at))
-  const [escalateAfter, setEscalateAfter] = useState<number | null>(hoursBetween(task.due_at, task.cutoff_at))
-  const [assignee, setAssignee] = useState<string>(task.assigned_to ?? '')
-
-  // people who work at this task's store (any role), owner/manager included so a task can be
-  // pinned on a supervisor; the current assignee always stays selectable
-  const people = useStorePeople(task.store_id, [task.assigned_to], true)
-
-  const save = () => {
-    if (!title.trim()) {
-      toast('Give the task a title', 'error')
-      return
-    }
-    update.mutate(
-      {
-        instance: task,
-        title: title.trim(),
-        priority,
-        dueAt: due ? new Date(due).toISOString() : null,
-        escalateAfterHours: escalateAfter,
-        assignedTo: assignee || null,
-      },
-      {
-        onSuccess: () => {
-          toast(`“${title.trim()}” updated`)
-          onClose()
-        },
-        onError: (e) => toast(e.message, 'error'),
-      },
-    )
-  }
-
-  return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-navy/50 p-3 sm:p-6">
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92dvh] w-[520px] max-w-full animate-fade flex-col overflow-hidden rounded-[20px] bg-white shadow-[0_30px_80px_rgba(0,0,0,.3)]"
-      >
-        <div className="flex items-center justify-between border-b border-line px-6 py-4">
-          <div>
-            <h3 className="font-display text-[17px] font-bold">Edit task</h3>
-            <div className="text-xs text-muted">{storeName(task.store_id)}</div>
-          </div>
-          <button onClick={onClose} className="p-1 text-muted">
-            <X size={20} />
-          </button>
-        </div>
-        <div className="flex flex-col gap-4 overflow-y-auto px-6 py-5">
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold text-slate">Title</label>
-            <input value={title} onChange={(e) => setTitle(e.target.value)} className={modalInput} />
-          </div>
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold text-slate">Priority</label>
-            <div className="flex flex-wrap gap-1.5">
-              {prios.map((p) => (
-                <button key={p} onClick={() => setPriority(p)} className={chip(priority === p)}>
-                  {p}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate">Due date &amp; time</label>
-              <DateTimeField value={due} onChange={setDue} className={modalInput} />
-              {!due && <div className="mt-1 text-[11px] text-muted">No due time: the task never goes overdue.</div>}
-            </div>
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate">Escalate after</label>
-              <HoursField value={escalateAfter} onChange={setEscalateAfter} className={modalInput} />
-              <div className="mt-1 text-[11px] text-muted">
-                {due ? 'Hours past the due time before it is marked missed and escalated.' : 'Needs a due time.'}
-              </div>
-            </div>
-          </div>
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold text-slate">Assigned to</label>
-            <select value={assignee} onChange={(e) => setAssignee(e.target.value)} className={modalInput}>
-              <option value="">Unassigned · anyone at the store</option>
-              {people.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.full_name}
-                </option>
-              ))}
-            </select>
-            <div className="mt-1 text-[11px] text-muted">A new assignee gets a notification straight away.</div>
-          </div>
-          {task.status === 'missed' && (
-            <div className="rounded-xl border border-dashed p-3 text-[11.5px] text-slate" style={{ borderColor: "rgba(245,158,11,.4)", background: "rgba(254,243,226,.6)" }}>
-              This task is marked <b>Missed</b>. Saving keeps that status — use <b>Reopen</b> in the list to put it back
-              in front of staff.
-            </div>
-          )}
-        </div>
-        <div className="flex gap-2.5 border-t border-line px-6 py-4">
-          <button onClick={onClose} className="flex-1 rounded-xl border border-ink/15 bg-white p-3 text-[13.5px] font-semibold text-slate">
-            Cancel
-          </button>
-          <button
-            onClick={save}
-            disabled={update.isPending}
-            className="flex-1 rounded-xl bg-brand p-3 text-[13.5px] font-bold text-white disabled:opacity-60"
-          >
-            {update.isPending ? 'Saving…' : 'Save changes'}
           </button>
         </div>
       </div>

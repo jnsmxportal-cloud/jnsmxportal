@@ -5,6 +5,8 @@ import type { AppRole, EvidenceReqs, Store, StoreUnit, TaskCategory, TaskPriorit
 import { invokeEdge } from '../lib/edge'
 
 export interface ChecklistDef {
+  /** checklist_items row id — only while editing an existing task; never stored in a definition */
+  id?: string
   label: string
   photo?: boolean
   temp?: boolean

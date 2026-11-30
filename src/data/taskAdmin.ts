@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase, ORG_ID } from '../lib/supabase'
 import { useAuth } from '../auth/AuthProvider'
 import { audit, notify } from './ops'
-import type { TaskInstance, TaskPriority } from '../lib/types'
+import type { ChecklistItem, EvidenceReqs, TaskCategory, TaskInstance, TaskPriority } from '../lib/types'
+import type { ChecklistDef } from './admin'
 
 /**
  * Owner-side task management (Admin → Tasks): re-time, reassign, cancel, reopen and delete task
@@ -17,8 +18,25 @@ export function isOpenStatus(status: string): boolean {
 
 export interface TaskEditArgs {
   instance: TaskInstance
-  title: string
-  priority: TaskPriority
+  /** every option of the shared task form, as task_instances columns (taskDraftColumns) */
+  columns: {
+    title: string
+    description: string | null
+    category: TaskCategory
+    priority: TaskPriority
+    evidence: EvidenceReqs
+    geofence_policy: 'none' | 'flag' | 'block'
+    requires_approval: boolean
+    is_temperature_log: boolean
+    assigned_role_id: string | null
+    checklist: ChecklistDef[]
+  }
+  /** the edited checklist; an item with an id is an existing row, without one it is new */
+  items: ChecklistDef[]
+  /** the task's checklist rows as loaded when the form opened */
+  existingItems: ChecklistItem[]
+  /** false = leave the checklist rows alone (finished task, or a temperature log) */
+  syncChecklist: boolean
   /** ISO timestamp or null for "no deadline" */
   dueAt: string | null
   /** whole hours after the due time before missed + escalation; null = never */
@@ -38,10 +56,11 @@ export function useUpdateTask() {
         due && args.escalateAfterHours !== null
           ? new Date(due.getTime() + args.escalateAfterHours * 3600_000)
           : null
-      const dueChanged = (instance.due_at ?? null) !== (due ? due.toISOString() : null)
+      // compare instants, not strings: the database and toISOString() format the same moment differently
+      const dueChanged =
+        (instance.due_at ? new Date(instance.due_at).getTime() : null) !== (due ? due.getTime() : null)
       const patch: Record<string, unknown> = {
-        title: args.title,
-        priority: args.priority,
+        ...args.columns,
         due_at: due ? due.toISOString() : null,
         cutoff_at: cutoff ? cutoff.toISOString() : null,
         assigned_to: args.assignedTo,
@@ -54,19 +73,73 @@ export function useUpdateTask() {
       }
       const { error } = await supabase.from('task_instances').update(patch).eq('id', instance.id)
       if (error) throw error
+
+      // bring the live checklist rows in line with the edited list: kept rows are updated in
+      // place (ticks and photos survive), new ones added, removed ones deleted
+      let itemChanges = 0
+      if (args.syncChecklist) {
+        const kept = new Set(args.items.map((i) => i.id).filter(Boolean))
+        const removed = args.existingItems.filter((r) => !kept.has(r.id)).map((r) => r.id)
+        if (removed.length) {
+          const { error: e } = await supabase.from('checklist_items').delete().in('id', removed)
+          if (e) throw e
+          itemChanges += removed.length
+        }
+        const fresh: Record<string, unknown>[] = []
+        for (const [position, it] of args.items.entries()) {
+          const row = {
+            label: it.label.trim(),
+            position,
+            requires_photo: !!it.photo,
+            requires_temp: !!it.temp,
+            temp_limit: it.temp ? (it.limit ?? null) : null,
+            requires_qr: !!it.qr,
+            requires_signature: !!it.signature,
+          }
+          const old = it.id ? args.existingItems.find((r) => r.id === it.id) : undefined
+          if (!old) {
+            fresh.push({ ...row, instance_id: instance.id, temp_is_max: true })
+            continue
+          }
+          const same =
+            old.label === row.label &&
+            old.position === row.position &&
+            old.requires_photo === row.requires_photo &&
+            old.requires_temp === row.requires_temp &&
+            (old.temp_limit ?? null) === row.temp_limit &&
+            old.requires_qr === row.requires_qr &&
+            !!old.requires_signature === row.requires_signature
+          if (same) continue
+          const { error: e } = await supabase.from('checklist_items').update(row).eq('id', old.id)
+          if (e) throw e
+          itemChanges++
+        }
+        if (fresh.length) {
+          const { error: e } = await supabase.from('checklist_items').insert(fresh)
+          if (e) throw e
+          itemChanges += fresh.length
+        }
+      }
+
       if (args.assignedTo && args.assignedTo !== instance.assigned_to) {
         await notify([args.assignedTo], {
           org_id: ORG_ID,
           type: 'assigned',
-          title: `Assigned to you: ${args.title}`,
+          title: `Assigned to you: ${args.columns.title}`,
           body: due ? `Due ${due.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : null,
           deep_link: '/staff/tasks',
           icon: 'clipboard-text',
         } as never)
       }
       await audit(uid, 'task.edited', 'task_instance', instance.id, {
-        title: args.title,
-        priority: args.priority,
+        title: args.columns.title,
+        priority: args.columns.priority,
+        category: args.columns.category,
+        requires_approval: args.columns.requires_approval,
+        evidence: args.columns.evidence,
+        geofence_policy: args.columns.geofence_policy,
+        assigned_role_id: args.columns.assigned_role_id,
+        checklist_changes: itemChanges,
         due_at: patch.due_at,
         cutoff_at: patch.cutoff_at,
         assigned_to: args.assignedTo,
