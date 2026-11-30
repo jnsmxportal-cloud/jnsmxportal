@@ -98,6 +98,8 @@ export interface TaskInstance {
   due_at: string | null
   cutoff_at: string | null
   assigned_to: string | null
+  /** role (roles table) the task is for when nobody is named on it; null = anyone at the store */
+  assigned_role_id?: string | null
   submitted_at: string | null
   submitted_by: string | null
   reviewed_at: string | null

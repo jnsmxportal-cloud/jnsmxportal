@@ -34,6 +34,8 @@ import ScheduleEditor, {
   type ScheduleFreq,
 } from '../../components/ScheduleEditor'
 import ChecklistEditor from '../../components/ChecklistEditor'
+import RolePicker from '../../components/RolePicker'
+import { roleOf, useRoles } from '../../data/roles'
 
 const CUSTOM = 'custom'
 const prios: TaskPriority[] = ['low', 'medium', 'high', 'critical']
@@ -97,6 +99,7 @@ export default function CreateTaskModal({ onClose }: { onClose: () => void }) {
   const { data: profiles } = useProfiles()
   const { data: templates } = useTemplates()
   const { data: categories } = useCategories()
+  const { data: roles } = useRoles()
   const create = useCreateTask()
   const saveTemplate = useSaveTemplate()
   const toast = useToast()
@@ -108,6 +111,13 @@ export default function CreateTaskModal({ onClose }: { onClose: () => void }) {
   const [category, setCategory] = useState<TaskCategory>('ad_hoc')
   const [storeIds, setStoreIds] = useState<string[]>(allStoreIds)
   const [assignee, setAssignee] = useState<string>('')
+  // role the task is for when nobody is named: null = anyone at the store
+  const [roleId, setRoleId] = useState<string | null>(null)
+  const pickRole = (id: string | null) => {
+    setRoleId(id)
+    // a named person must hold the chosen role
+    setAssignee('')
+  }
   const [schedule, setSchedule] = useState<ScheduleDraft>(() => scheduleDraft(null))
   const [prio, setPrio] = useState<TaskPriority>('medium')
   const [evidence, setEvidence] = useState<Record<string, boolean>>({})
@@ -148,6 +158,8 @@ export default function CreateTaskModal({ onClose }: { onClose: () => void }) {
       setGeoPolicy('none')
       setItems([])
       setSchedule(scheduleDraft(null))
+      setRoleId(null)
+      setAssignee('')
       return
     }
     // copy every template field; the copies are edited freely for this task only
@@ -166,6 +178,8 @@ export default function CreateTaskModal({ onClose }: { onClose: () => void }) {
     setGeoPolicy(t.geofence_policy ?? 'none')
     setItems((t.checklist ?? []).map((i) => ({ ...i })))
     setSchedule(draftFromTemplate(t, canRecur))
+    setRoleId(t.assigned_role_id ?? null)
+    setAssignee('')
   }
 
   const toggleStore = (id: string) =>
@@ -197,6 +211,7 @@ export default function CreateTaskModal({ onClose }: { onClose: () => void }) {
           checklist,
           requires_approval: needsReview,
           is_temperature_log: isTempLog,
+          assigned_role_id: roleId,
         },
         {
           onSuccess: () => {
@@ -225,6 +240,7 @@ export default function CreateTaskModal({ onClose }: { onClose: () => void }) {
         title: finalTitle,
         storeIds,
         assignedTo: assignee || null,
+        assignedRoleId: roleId,
         dueAt: dueAt ? dueAt.toISOString() : null,
         cutoffAt: cutoffAt ? cutoffAt.toISOString() : null,
         priority: prio,
@@ -405,16 +421,29 @@ export default function CreateTaskModal({ onClose }: { onClose: () => void }) {
           </div>
 
           <div>
-            <label className={label}>Assign to</label>
+            <label className={label}>Assign to role</label>
+            <RolePicker value={roleId} onChange={pickRole} />
+            <div className="mb-3 mt-1.5 text-[11.5px] text-muted">
+              {roleId
+                ? 'Only members with this role at the store see the task.'
+                : 'Every staff member and team leader at the store sees the task.'}
+            </div>
+            <label className={label}>Assign to a person (optional)</label>
             <select
               value={savesTemplate ? '' : assignee}
               onChange={(e) => setAssignee(e.target.value)}
               disabled={savesTemplate}
               className={`${inputCls} disabled:opacity-60`}
             >
-              <option value="">Any on-shift</option>
+              <option value="">{roleId ? 'Anyone with this role' : 'Any on-shift'}</option>
               {(profiles ?? [])
-                .filter((p) => !p.deactivated_at && (p.role === 'staff' || p.role === 'team_leader'))
+                .filter(
+                  (p) =>
+                    !p.deactivated_at &&
+                    (roleId
+                      ? roleOf(roles, p)?.id === roleId
+                      : p.role === 'staff' || p.role === 'team_leader'),
+                )
                 .map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.full_name}
@@ -423,7 +452,8 @@ export default function CreateTaskModal({ onClose }: { onClose: () => void }) {
             </select>
             {savesTemplate && (
               <div className="mt-1.5 text-[11.5px] text-muted">
-                Recurring tasks go to whoever is on shift; they can’t be assigned to one person.
+Recurring tasks go to {roleId ? 'everyone with the role above' : 'whoever is on shift'}; they can’t be
+                assigned to one person.
               </div>
             )}
           </div>

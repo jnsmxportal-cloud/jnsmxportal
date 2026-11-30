@@ -4,6 +4,7 @@ import { supabase, ORG_ID } from '../lib/supabase'
 import { useAuth } from '../auth/AuthProvider'
 import type {
   AppNotification,
+  AppRole,
   ChecklistItem,
   Delivery,
   Escalation,
@@ -90,24 +91,44 @@ export function useTask(id: string | null | undefined) {
   })
 }
 
+/**
+ * Is this open task on a member's own list? A task with a named assignee belongs to that person.
+ * Otherwise it must be at one of their stores and, when the task is for a role, they must hold
+ * that role. A task for "anyone at the store" goes to the shop floor (staff and team leaders),
+ * not to back-office members.
+ */
+export function isMyTask(
+  t: TaskInstance,
+  me: { uid: string; storeIds: string[]; roleId: string | null; base: AppRole },
+): boolean {
+  if (t.assigned_to) return t.assigned_to === me.uid
+  if (!me.storeIds.includes(t.store_id)) return false
+  if (t.assigned_role_id) return t.assigned_role_id === me.roleId
+  return me.base === 'staff' || me.base === 'team_leader'
+}
+
+export const OPEN_TASK_STATUSES = ['scheduled', 'assigned', 'in_progress', 'rejected']
+
 export function useMyTasks() {
-  const { session, myStoreIds } = useAuth()
+  const { session, myStoreIds, role, profile } = useAuth()
   return useQuery({
-    queryKey: ['my-tasks', session?.user.id, myStoreIds.join(',')],
+    queryKey: ['my-tasks', session?.user.id, myStoreIds.join(','), role?.id ?? null, profile?.role],
     enabled: !!session,
     queryFn: async () => {
       const { data, error } = await supabase
         .from('task_instances')
         .select('*')
-        .in('status', ['scheduled', 'assigned', 'in_progress', 'rejected'])
+        .in('status', OPEN_TASK_STATUSES)
         .order('due_at', { ascending: true, nullsFirst: false })
       if (error) throw error
-      // assigned to me, or unassigned in one of my stores
-      return (data as TaskInstance[]).filter(
-        (t) =>
-          t.assigned_to === session!.user.id ||
-          (!t.assigned_to && myStoreIds.includes(t.store_id)),
-      )
+      // assigned to me, or unassigned in one of my stores and meant for my role (or for anyone)
+      const me = {
+        uid: session!.user.id,
+        storeIds: myStoreIds,
+        roleId: role?.id ?? null,
+        base: profile?.role ?? 'staff',
+      }
+      return (data as TaskInstance[]).filter((t) => isMyTask(t, me))
     },
   })
 }
@@ -488,6 +509,8 @@ export interface CreateTaskArgs {
   title: string
   storeIds: string[]
   assignedTo: string | null
+  /** role the task is for when nobody is named; null/omitted = anyone at the store */
+  assignedRoleId?: string | null
   dueAt: string | null
   priority: TaskPriority
   category: TaskCategory
@@ -531,6 +554,7 @@ export function useCreateTask() {
             due_at: args.dueAt,
             cutoff_at: args.cutoffAt ?? null,
             assigned_to: args.assignedTo,
+            assigned_role_id: args.assignedRoleId ?? null,
           })),
         )
         .select('id')

@@ -21,7 +21,7 @@ import { deliveryIssueText } from '../../lib/deliveryIssues'
 import type { TaskInstance } from '../../lib/types'
 import { dueLabel, timeAgo } from '../../lib/format'
 import { useOwnerCtx } from './OwnerLayout'
-import { ApprovalCard, storeCompliance, useNames } from './shared'
+import { ApprovalCard, storeCompliance, useNames, useAssigneeLabel } from './shared'
 import { isOnline, useUserStoreRoles } from '../../data/ownerExtras'
 import { TaskDetailModal, TaskListModal } from './TaskDetailModal'
 import { DeliveryDetailModal } from './DeliveryDetailModal'
@@ -41,6 +41,7 @@ export default function Dashboard() {
   const { data: profiles } = useProfiles()
   const { data: storeRoles } = useUserStoreRoles()
   const { userName, storeName } = useNames()
+  const assigneeLabel = useAssigneeLabel()
 
   const tasks = useMemo(
     () => (allTasks ?? []).filter((t) => storeId === 'all' || t.store_id === storeId),
@@ -307,7 +308,7 @@ export default function Dashboard() {
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[13px] font-semibold">{o.title}</div>
                   <div className="text-[11px] text-muted">
-                    {storeName(o.store_id)} · {o.assigned_to ? userName(o.assigned_to) : 'Unassigned'}
+                    {storeName(o.store_id)} · {assigneeLabel(o)}
                   </div>
                 </div>
                 <span className="text-[11.5px] font-semibold text-danger">{dueLabel(o).text}</span>

@@ -113,6 +113,28 @@ export function effectivePermissions(role: Role | null, base: AppRole): Set<Perm
   return out
 }
 
+/**
+ * Base roles whose members can carry out a task: the database lets them tick items and submit.
+ * (Managers monitor only; owners review.) Roles on any other base are not offered for assignment.
+ */
+export const TASK_ROLE_BASES: AppRole[] = ['staff', 'team_leader', 'remote_office']
+
+/** roles a template or task can be assigned to */
+export function assignableRoles(roles: Role[] | undefined): Role[] {
+  return (roles ?? []).filter((r) => TASK_ROLE_BASES.includes(r.base_role))
+}
+
+/** the role a member holds: their role row, else the built-in for their base role */
+export function roleOf(
+  roles: Role[] | undefined,
+  p: { role: AppRole; role_id?: string | null },
+): Role | undefined {
+  return (
+    (roles ?? []).find((r) => r.id === p.role_id) ??
+    (roles ?? []).find((r) => r.is_system && r.base_role === p.role)
+  )
+}
+
 export function baseLabel(base: AppRole): string {
   return BASE_ROLES.find((b) => b.id === base)?.label ?? base
 }

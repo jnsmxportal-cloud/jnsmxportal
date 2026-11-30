@@ -234,11 +234,13 @@ export default function Runner() {
   const { id } = useParams()
   const navigate = useNavigate()
   const toast = useToast()
-  const { session } = useAuth()
-  const store = useStaffStore()
+  const { session, stores } = useAuth()
+  const staffStore = useStaffStore()
   // just this task (not the whole history), so it opens fast and never falls outside a page
   const { data: task } = useTask(id)
   const instance = task ?? null
+  // the task's own store — a member of several stores must be checked against the right one
+  const store = (task && stores.find((s) => s.id === task.store_id)) ?? staffStore
   const { data: items } = useChecklistItems(id ?? null)
   const { result: geo, checking, retry } = useGeofence(store)
   const submit = useSubmitChecklist()

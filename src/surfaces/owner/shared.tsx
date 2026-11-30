@@ -25,6 +25,7 @@ import { useToast } from '../../components/Toast'
 import { useAuth } from '../../auth/AuthProvider'
 import { useProfiles } from '../../data/hooks'
 import { useUserStoreRoles } from '../../data/admin'
+import { useRoles } from '../../data/roles'
 import { evidenceSignedUrl, useEvidence, type EvidenceRow } from '../../data/ownerExtras'
 
 type Kindish = TaskInstance | { category: TaskCategory; is_temperature_log?: boolean }
@@ -50,6 +51,20 @@ export function useNames() {
     userName: (id: string | null) =>
       profiles?.find((p) => p.id === id)?.full_name ?? '—',
     storeName: (id: string) => stores.find((s) => s.id === id)?.name ?? '—',
+  }
+}
+
+/** Who a task is with: the named person, else the role it is for, else "Unassigned". */
+export function useAssigneeLabel() {
+  const { userName } = useNames()
+  const { data: roles } = useRoles()
+  return (t: TaskInstance, anyone = 'Unassigned') => {
+    if (t.assigned_to) return userName(t.assigned_to)
+    if (t.assigned_role_id) {
+      const name = (roles ?? []).find((r) => r.id === t.assigned_role_id)?.name
+      return name ? `${name} role` : anyone
+    }
+    return anyone
   }
 }
 

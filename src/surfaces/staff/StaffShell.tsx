@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
+  ArrowLeft,
   Bell,
   House,
   ListChecks,
@@ -40,10 +41,18 @@ const tabs = [
 export default function StaffShell() {
   const location = useLocation()
   const navigate = useNavigate()
-  const { can } = useAuth()
+  const { can, profile } = useAuth()
+  // back-office members only come here to do the tasks assigned to them: just the task list and
+  // the task screens, with a way back to the portal
+  const portalMember = profile?.role === 'remote_office'
   // SCRUM-10: only roles with the "Create tasks" right see the + tab
   const canCreate = can('tasks.create')
-  const visibleTabs = tabs.filter((tb) => tb.id !== 'new' || canCreate)
+  const visibleTabs = portalMember
+    ? [
+        { id: 'tasks', label: 'My tasks', Icon: ListChecks, to: '/staff/tasks' },
+        { id: 'portal', label: 'Back to portal', Icon: ArrowLeft, to: '/owner' },
+      ]
+    : tabs.filter((tb) => tb.id !== 'new' || canCreate)
   const isFlow =
     ['/staff/runner', '/staff/temp', '/staff/delivery', '/staff/incident', '/staff/success', '/staff/new', '/staff/invoice'].some(
       (p) => location.pathname.startsWith(p),
@@ -52,6 +61,15 @@ export default function StaffShell() {
   return (
     <div className="mx-auto flex h-full min-h-0 w-full max-w-[430px] flex-col bg-canvas shadow-2xl">
       <div className="min-h-0 flex-1 overflow-y-auto">
+        {portalMember ? (
+          <Routes>
+            <Route path="tasks" element={<TasksPage />} />
+            <Route path="runner/:id" element={<Runner />} />
+            <Route path="temp/:id" element={<TempLog />} />
+            <Route path="success" element={<Success />} />
+            <Route path="*" element={<Navigate to="/staff/tasks" replace />} />
+          </Routes>
+        ) : (
         <Routes>
           <Route index element={<Home />} />
           <Route path="tasks" element={<TasksPage />} />
@@ -69,6 +87,7 @@ export default function StaffShell() {
           <Route path="inbox/:threadId" element={<InboxThread />} />
           <Route path="*" element={<Navigate to="/staff" replace />} />
         </Routes>
+        )}
       </div>
 
       {!isFlow && (

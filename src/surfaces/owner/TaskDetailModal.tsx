@@ -21,6 +21,7 @@ import {
   statusStyleOf,
   useKindMeta,
   useNames,
+  useAssigneeLabel,
 } from './shared'
 
 const shell = 'fixed inset-0 z-[80] flex items-center justify-center bg-navy/50 p-3 sm:p-6'
@@ -43,6 +44,7 @@ const geoLabel: Record<string, { text: string; color: string; bg: string }> = {
  */
 export function TaskDetailModal({ task, onClose }: { task: TaskInstance; onClose: () => void }) {
   const { userName, storeName } = useNames()
+  const assigneeLabel = useAssigneeLabel()
   const { Icon, c, b } = useKindMeta()(task)
   const { data: items } = useChecklistItems(task.id)
   const st = statusStyleOf(task)
@@ -52,7 +54,7 @@ export function TaskDetailModal({ task, onClose }: { task: TaskInstance; onClose
 
   const meta: { k: string; v: string }[] = [
     { k: 'Store', v: storeName(task.store_id) },
-    { k: 'Assigned to', v: task.assigned_to ? userName(task.assigned_to) : 'Unassigned · anyone at the store' },
+    { k: 'Assigned to', v: assigneeLabel(task, 'Unassigned · anyone at the store') },
     { k: 'Due', v: task.due_at ? fmt(task.due_at) : 'No deadline' },
     { k: 'Escalates', v: task.cutoff_at ? fmt(task.cutoff_at) : 'Never' },
   ]

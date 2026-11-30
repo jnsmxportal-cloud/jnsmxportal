@@ -33,6 +33,7 @@ import {
   taskStatusStyle as statusStyle,
   useKindMeta,
   useNames,
+  useAssigneeLabel,
   useStorePeople,
 } from './shared'
 import { TaskDetailModal } from './TaskDetailModal'
@@ -108,6 +109,7 @@ export default function TasksPanel() {
   const { data: tasks, isLoading } = useTasks({ storeId: 'all' })
   const { data: templates } = useTemplates()
   const { userName, storeName } = useNames()
+  const assigneeLabel = useAssigneeLabel()
   const kindMeta = useKindMeta()
   const toast = useToast()
   const setStatus = useSetTaskStatus()
@@ -154,7 +156,7 @@ export default function TasksPanel() {
         (!q ||
           t.title.toLowerCase().includes(q) ||
           storeName(t.store_id).toLowerCase().includes(q) ||
-          (t.assigned_to ? userName(t.assigned_to).toLowerCase().includes(q) : false)),
+          assigneeLabel(t, '').toLowerCase().includes(q)),
     )
     // open work: soonest deadline first (no deadline last); finished work: most recent first
     if (group === 'done' || group === 'cancelled' || group === 'missed')
@@ -164,7 +166,7 @@ export default function TasksPanel() {
         ),
       )
     return rows
-  }, [all, group, storeId, templateId, search, age, storeName, userName])
+  }, [all, group, storeId, templateId, search, age, storeName, assigneeLabel])
 
   // selection only ever acts on what is currently shown, so a filter change can't sweep up
   // hidden tasks
@@ -358,7 +360,7 @@ export default function TasksPanel() {
                   </span>
                 </div>
                 <div className="mt-0.5 text-[11.5px] text-muted">
-                  {storeName(t.store_id)} · {t.assigned_to ? userName(t.assigned_to) : 'Unassigned'}
+                  {storeName(t.store_id)} · {assigneeLabel(t)}
                   {t.template_id && (
                     <>
                       {' '}

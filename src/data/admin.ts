@@ -60,6 +60,8 @@ export interface TaskTemplate {
   checklist: ChecklistDef[]
   requires_approval: boolean
   is_temperature_log: boolean
+  /** role the template's tasks are for; null = anyone at the store */
+  assigned_role_id?: string | null
 }
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']

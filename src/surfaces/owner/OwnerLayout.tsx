@@ -16,6 +16,7 @@ import {
   ChatCircleDots,
   GearSix,
   List,
+  ListChecks,
   type Icon,
 } from '@phosphor-icons/react'
 import { useAuth } from '../../auth/AuthProvider'
@@ -25,6 +26,8 @@ import {
   useMarkNotificationsRead,
   useNotifications,
   useTasks,
+  isMyTask,
+  OPEN_TASK_STATUSES,
 } from '../../data/hooks'
 import { timeAgo, todayLabel } from '../../lib/format'
 import { Avatar } from '../../components/ui'
@@ -54,12 +57,15 @@ const navDefs: {
   label: string
   icon: Icon
   end?: boolean
-  badge?: 'approvals' | 'escalations' | 'inbox'
+  badge?: 'approvals' | 'escalations' | 'inbox' | 'mine'
   ownerOnly?: boolean
+  /** only for back-office members, who carry out the tasks assigned to their role */
+  doerOnly?: boolean
   /** hidden unless the member's role grants this right */
   perm?: PermissionKey
 }[] = [
   { to: '/owner', label: 'Dashboard', icon: SquaresFour, end: true },
+  { to: '/staff/tasks', label: 'My tasks', icon: ListChecks, badge: 'mine', doerOnly: true },
   { to: '/owner/approvals', label: 'Approvals', icon: SealCheck, badge: 'approvals', perm: 'tasks.review' },
   { to: '/owner/deliveries', label: 'Deliveries', icon: Truck },
   { to: '/owner/escalations', label: 'Escalations', icon: WarningOctagon, badge: 'escalations' },
@@ -83,7 +89,7 @@ const titles: Record<string, string> = {
 }
 
 export default function OwnerLayout() {
-  const { profile, role, can, stores, signOut } = useAuth()
+  const { profile, role, can, stores, myStoreIds, session, signOut } = useAuth()
   const [storeId, setStoreId] = useState<string | 'all'>('all')
   const [notifOpen, setNotifOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
@@ -102,6 +108,12 @@ export default function OwnerLayout() {
     [tasks],
   )
   const escCount = (escalations ?? []).length
+  // open tasks that are this member's to do (named on them, or for their role at their stores)
+  const mineCount = useMemo(() => {
+    if (profile?.role !== 'remote_office' || !session) return 0
+    const me = { uid: session.user.id, storeIds: myStoreIds, roleId: role?.id ?? null, base: profile.role }
+    return (tasks ?? []).filter((t) => OPEN_TASK_STATUSES.includes(t.status) && isMyTask(t, me)).length
+  }, [tasks, profile?.role, session, myStoreIds, role?.id])
   const { unreadTotal } = useThreads()
   const unread = (notifs ?? []).filter((n) => !n.read_at).length
 
@@ -142,7 +154,12 @@ export default function OwnerLayout() {
         </div>
         <div className="flex flex-col gap-0.5">
           {navDefs
-            .filter((n) => (!n.ownerOnly || profile!.role === 'owner') && (!n.perm || can(n.perm)))
+            .filter(
+              (n) =>
+                (!n.ownerOnly || profile!.role === 'owner') &&
+                (!n.doerOnly || profile!.role === 'remote_office') &&
+                (!n.perm || can(n.perm)),
+            )
             .map((n) => {
             const badge =
               n.badge === 'approvals'
@@ -151,7 +168,9 @@ export default function OwnerLayout() {
                   ? escCount
                   : n.badge === 'inbox'
                     ? unreadTotal
-                    : 0
+                    : n.badge === 'mine'
+                      ? mineCount
+                      : 0
             return (
               <NavLink
                 key={n.to}

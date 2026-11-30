@@ -20,6 +20,8 @@ import {
 } from '../../data/admin'
 import ScheduleEditor, { buildRecurrence, scheduleDraft } from '../../components/ScheduleEditor'
 import ChecklistEditor from '../../components/ChecklistEditor'
+import RolePicker from '../../components/RolePicker'
+import { useRoles } from '../../data/roles'
 
 const prios = ['low', 'medium', 'high', 'critical'] as const
 const evidenceDefs = [
@@ -50,6 +52,7 @@ export default function TemplateEditor({
   const toast = useToast()
   const save = useSaveTemplate()
   const { data: categories } = useCategories()
+  const { data: roles } = useRoles()
 
   const [title, setTitle] = useState(template?.title ?? '')
   const [description, setDescription] = useState(template?.description ?? '')
@@ -75,6 +78,12 @@ export default function TemplateEditor({
   const [isTempLog, setIsTempLog] = useState(template?.is_temperature_log ?? false)
   const [schedule, setSchedule] = useState(() => scheduleDraft(template?.recurrence))
   const [items, setItems] = useState<ChecklistDef[]>(template?.checklist ?? [])
+  // who the generated tasks are for: null = anyone at the store, otherwise members of one role
+  const [roleId, setRoleId] = useState<string | null>(template?.assigned_role_id ?? null)
+  const assignedRole = roleId ? (roles ?? []).find((r) => r.id === roleId) : undefined
+  // back-office members are not in the shop, so on-site checks would lock them out
+  const offSiteClash =
+    assignedRole?.base_role === 'remote_office' && (geoPolicy === 'block' || !!evidence.qr || isTempLog)
 
   const doSave = () => {
     if (schedule.freq === 'once' && !schedule.onceDue) {
@@ -96,6 +105,7 @@ export default function TemplateEditor({
         checklist: isTempLog ? [] : items.filter((i) => i.label.trim()),
         requires_approval: requiresApproval,
         is_temperature_log: isTempLog,
+        assigned_role_id: roleId,
       },
       {
         onSuccess: () => {
@@ -177,6 +187,29 @@ export default function TemplateEditor({
                 ? 'Scheduled at every store, including any added later.'
                 : `Scheduled at ${storeIds.length} of ${stores.length} stores. Untick all to make it chain-wide.`}
             </div>
+          </div>
+          <div>
+            <label className={label}>Assign to role</label>
+            <RolePicker value={roleId} onChange={setRoleId} />
+            <div className="mt-1.5 text-[11px] text-muted">
+              {assignedRole
+                ? `Only members with the ${assignedRole.name} role at the store see these tasks and get the reminders.${
+                    assignedRole.base_role === 'remote_office'
+                      ? ' They open them from “My tasks” in the portal.'
+                      : ''
+                  }`
+                : 'Every staff member and team leader at the store sees these tasks.'}
+            </div>
+            {offSiteClash && (
+              <div className="mt-1.5 rounded-lg bg-warn-soft px-3 py-2 text-[11.5px] font-medium text-amber">
+                {assignedRole!.name} members work away from the store.{' '}
+                {isTempLog
+                  ? 'A temperature log has to be taken at the units.'
+                  : geoPolicy === 'block'
+                    ? 'With “Block off-site” they cannot submit — set the geofence policy to Off or Allow & flag.'
+                    : 'A QR scan needs the label in the store.'}
+              </div>
+            )}
           </div>
           <div>
             <label className={label}>Instructions</label>

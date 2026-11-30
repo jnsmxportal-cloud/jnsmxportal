@@ -17,6 +17,7 @@ import { useToast } from '../../components/Toast'
 import WheelPicker from '../../components/WheelPicker'
 import QrScanner from '../../components/QrScanner'
 import GeoChip, { GeoNotice, useGeofence } from './GeoChip'
+import { useAuth } from '../../auth/AuthProvider'
 import { useStaffStore } from './StaffShell'
 import SentBackBanner from './SentBackBanner'
 import { compressImage } from '../../lib/image'
@@ -46,11 +47,14 @@ export default function TempLog() {
   const { id } = useParams()
   const navigate = useNavigate()
   const toast = useToast()
-  const store = useStaffStore()
-  const { data: units } = useStoreUnits(store?.id)
+  const staffStore = useStaffStore()
+  const { stores } = useAuth()
   // ad-hoc logs have no id; a scheduled log loads just its own task
   const { data: task } = useTask(id)
   const instance = (id && task) || null
+  // a scheduled log belongs to its task's store (a member can belong to several)
+  const store = (id && task && stores.find((s) => s.id === task.store_id)) || staffStore
+  const { data: units } = useStoreUnits(store?.id)
   const { result: geo, checking, retry } = useGeofence(store)
   const submit = useSubmitTempLog()
   const [vals, setVals] = useState<Record<string, number>>({})

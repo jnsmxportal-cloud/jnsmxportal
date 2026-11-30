@@ -132,7 +132,8 @@ export default function App() {
         </Route>
       )}
       {profile.role === 'team_leader' && <Route path="/leader/*" element={<LeaderShell />} />}
-      {(profile.role === 'staff' || profile.role === 'team_leader') && (
+      {/* remote office works in the portal but carries out its own tasks in the task runner */}
+      {(profile.role === 'staff' || profile.role === 'team_leader' || profile.role === 'remote_office') && (
         <Route path="/staff/*" element={<StaffShell />} />
       )}
       <Route path="*" element={<Navigate to={home} replace />} />

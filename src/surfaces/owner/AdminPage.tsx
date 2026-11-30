@@ -133,6 +133,8 @@ function TemplatesPanel() {
   // template id awaiting "Run now" confirmation
   const [runConfirm, setRunConfirm] = useState<string | null>(null)
   const stats = templateStats(tasks)
+  const { data: roles } = useRoles()
+  const roleLabel = (id: string) => (roles ?? []).find((r) => r.id === id)?.name ?? 'a removed role'
 
   const runNow = async (t: TaskTemplate) => {
     const scope = templateStoreIds(t)
@@ -166,6 +168,7 @@ function TemplatesPanel() {
           title: t.title,
           storeIds: ids,
           assignedTo: null,
+          assignedRoleId: t.assigned_role_id ?? null,
           dueAt: dueAt ? dueAt.toISOString() : null,
           cutoffAt: cutoffAt ? cutoffAt.toISOString() : null,
           priority: t.priority,
@@ -227,6 +230,11 @@ function TemplatesPanel() {
                 {recurrenceSummary(t.recurrence)} ·{' '}
                 {templateScopeLabel(t, stores)} ·{' '}
                 {t.checklist.length} items
+                {t.assigned_role_id && (
+                  <>
+                    {' '}· for <b className="font-semibold text-slate">{roleLabel(t.assigned_role_id)}</b>
+                  </>
+                )}
               </div>
               {(() => {
                 const s = stats[t.id]
