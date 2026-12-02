@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { usePhotoCamera } from '../../components/PhotoCamera'
 import {
   ArrowLeft,
   Camera,
@@ -43,7 +44,6 @@ export default function DeliveryWizard() {
   const [photos, setPhotos] = useState<{ blob: Blob; url: string }[]>([])
   // photos of the issue itself (damaged / expired stock…) — camera or gallery
   const [issuePhotos, setIssuePhotos] = useState<{ blob: Blob; url: string }[]>([])
-  const fileRef = useRef<HTMLInputElement>(null)
   const issueFileRef = useRef<HTMLInputElement>(null)
   const invoicePages = useInvoicePages()
   const pagesProcessing = invoicePages.processing
@@ -69,7 +69,7 @@ export default function DeliveryWizard() {
     'w-full rounded-xl border-[1.5px] border-ink/15 bg-white p-3 text-sm outline-none focus:border-brand'
   const label = 'mb-1.5 block text-xs font-semibold text-slate'
 
-  const addPhoto = async (f: File | undefined) => {
+  const addPhoto = async (f: Blob | undefined) => {
     if (!f) return
     try {
       const blob = await compressImage(f)
@@ -78,6 +78,8 @@ export default function DeliveryWizard() {
       toast(e instanceof Error ? e.message : 'Could not process the photo', 'error')
     }
   }
+
+  const cam = usePhotoCamera((photo) => void addPhoto(photo))
 
   const removePhoto = (i: number) => {
     setPhotos((p) => {
@@ -183,17 +185,7 @@ export default function DeliveryWizard() {
 
   return (
     <div className="flex min-h-full flex-col bg-canvas">
-      <input
-        ref={fileRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        className="hidden"
-        onChange={(e) => {
-          addPhoto(e.target.files?.[0])
-          e.target.value = ''
-        }}
-      />
+      {cam.element}
       {/* no `capture`: the phone offers camera or gallery, and several photos can be picked at once */}
       <input
         ref={issueFileRef}
@@ -298,7 +290,7 @@ export default function DeliveryWizard() {
                 </div>
               ))}
               <button
-                onClick={() => fileRef.current?.click()}
+                onClick={cam.open}
                 className="flex aspect-square flex-col items-center justify-center gap-1 rounded-[13px] border-[1.5px] border-dashed border-ink/20 bg-[#F9FAFB]"
               >
                 <Camera size={24} color="#8B93A4" />

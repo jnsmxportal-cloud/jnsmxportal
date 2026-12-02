@@ -21,6 +21,7 @@ import { useAuth } from '../../auth/AuthProvider'
 import { useStaffStore } from './StaffShell'
 import SentBackBanner from './SentBackBanner'
 import { compressImage } from '../../lib/image'
+import { usePhotoCamera } from '../../components/PhotoCamera'
 import { matchesUnit } from '../../lib/qr'
 import { format } from 'date-fns'
 
@@ -67,7 +68,6 @@ export default function TempLog() {
   // QR label scanned for each unit (payload), and the unit whose scanner is open
   const [scans, setScans] = useState<Record<string, string>>({})
   const [scanning, setScanning] = useState<string | null>(null)
-  const fileRef = useRef<HTMLInputElement>(null)
   const photoUnit = useRef<string | null>(null)
 
   // a template/task with Photo evidence requires a photo per unit before submit
@@ -162,13 +162,14 @@ export default function TempLog() {
     )
   }
 
+  // in-app camera: the phone's own camera app would background this page (see PhotoCamera)
+  const cam = usePhotoCamera((photo) => void onFile(photo))
   const takePhoto = (unitId: string) => {
     photoUnit.current = unitId
-    fileRef.current?.click()
+    cam.open()
   }
-  const onFile = async (f: File | undefined) => {
+  const onFile = async (f: Blob | undefined) => {
     const unitId = photoUnit.current
-    if (fileRef.current) fileRef.current.value = ''
     if (!f || !unitId) return
     setProcessing(unitId)
     try {
@@ -274,15 +275,8 @@ export default function TempLog() {
 
   return (
     <div className="flex min-h-full flex-col bg-canvas">
-      {/* camera-only capture: no gallery picker, so the photo is taken here and now */}
-      <input
-        ref={fileRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        className="hidden"
-        onChange={(e) => onFile(e.target.files?.[0])}
-      />
+      {/* in-app camera: taken here and now, without leaving the page (see PhotoCamera) */}
+      {cam.element}
       <div className="border-b border-line bg-white px-4 pb-3 pt-2">
         <div className="flex items-center gap-2.5">
           <button onClick={() => navigate('/staff')} className="p-1">

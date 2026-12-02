@@ -30,6 +30,7 @@ const BUSY_PATHS = [
   '/staff/incident',
   '/staff/invoice',
   '/staff/new',
+  '/staff/success',
   '/staff/inbox/',
 ]
 

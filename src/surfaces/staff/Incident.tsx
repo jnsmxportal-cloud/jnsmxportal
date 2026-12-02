@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { usePhotoCamera } from '../../components/PhotoCamera'
 import {
   ArrowLeft,
   Camera,
@@ -31,9 +32,8 @@ export default function Incident() {
   const [desc, setDesc] = useState('')
   const [prio, setPrio] = useState<(typeof prios)[number]>('High')
   const [photos, setPhotos] = useState<{ blob: Blob; url: string }[]>([])
-  const fileRef = useRef<HTMLInputElement>(null)
 
-  const addPhoto = async (f: File | undefined) => {
+  const addPhoto = async (f: Blob | undefined) => {
     if (!f) return
     try {
       const blob = await compressImage(f)
@@ -42,6 +42,8 @@ export default function Incident() {
       toast(e instanceof Error ? e.message : 'Could not process the photo', 'error')
     }
   }
+
+  const cam = usePhotoCamera((photo) => void addPhoto(photo))
 
   const removePhoto = (i: number) => {
     setPhotos((p) => {
@@ -103,17 +105,7 @@ export default function Incident() {
   const label = 'mb-2 block text-xs font-semibold text-slate'
   return (
     <div className="flex min-h-full flex-col bg-canvas">
-      <input
-        ref={fileRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        className="hidden"
-        onChange={(e) => {
-          addPhoto(e.target.files?.[0])
-          e.target.value = ''
-        }}
-      />
+      {cam.element}
       <div className="border-b border-line bg-white px-4 pb-3 pt-2">
         <div className="flex items-center gap-2.5">
           <button onClick={() => navigate('/staff')} className="p-1">
@@ -192,7 +184,7 @@ export default function Incident() {
               </div>
             ))}
             <button
-              onClick={() => fileRef.current?.click()}
+              onClick={cam.open}
               className="flex h-14 w-14 items-center justify-center rounded-[11px] border-[1.5px] border-dashed border-ink/20 bg-[#F9FAFB]"
             >
               <Camera size={20} color="#8B93A4" />

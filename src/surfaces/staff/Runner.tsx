@@ -14,6 +14,7 @@ import {
 import { sentBack } from '../../lib/format'
 import { supabase, ORG_ID } from '../../lib/supabase'
 import { compressImage } from '../../lib/image'
+import { usePhotoCamera } from '../../components/PhotoCamera'
 import { useAuth } from '../../auth/AuthProvider'
 import {
   useChecklistItems,
@@ -245,7 +246,6 @@ export default function Runner() {
   const { result: geo, checking, retry } = useGeofence(store)
   const submit = useSubmitChecklist()
   const sig = useSignature()
-  const fileRef = useRef<HTMLInputElement>(null)
   // the checklist item a photo is for; null = a task-level photo (the template's "Photo" evidence chip)
   const photoItem = useRef<ChecklistItem | null>(null)
   const [qrItem, setQrItem] = useState<ChecklistItem | null>(null)
@@ -296,10 +296,10 @@ export default function Runner() {
 
   const onPhoto = (item: ChecklistItem | null) => {
     photoItem.current = item
-    fileRef.current?.click()
+    cam.open()
   }
 
-  const onFile = async (f: File | undefined) => {
+  const onFile = async (f: Blob | undefined) => {
     const item = photoItem.current
     if (!f || !instance) return
     setUploading(true)
@@ -310,7 +310,10 @@ export default function Runner() {
     }
   }
 
-  const uploadPhoto = async (f: File, item: ChecklistItem | null) => {
+  // in-app camera: the phone's own camera app would background this page (see PhotoCamera)
+  const cam = usePhotoCamera((photo) => void onFile(photo))
+
+  const uploadPhoto = async (f: Blob, item: ChecklistItem | null) => {
     if (!instance) return
     let compressed: Blob
     try {
@@ -460,18 +463,7 @@ export default function Runner() {
 
   return (
     <div className="flex min-h-full flex-col bg-canvas">
-      <input
-        ref={fileRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        className="hidden"
-        onChange={(e) => {
-          onFile(e.target.files?.[0])
-          // reset so the same file / a retake can be picked again
-          e.target.value = ''
-        }}
-      />
+      {cam.element}
       <div className="sticky top-0 z-20 border-b border-line bg-white px-4 pb-2.5 pt-2">
         <div className="mb-2.5 flex items-center gap-2.5">
           <button onClick={() => navigate('/staff')} className="p-1">
