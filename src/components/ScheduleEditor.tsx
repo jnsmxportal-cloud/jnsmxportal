@@ -114,6 +114,16 @@ export function buildRecurrence(d: ScheduleDraft): Recurrence | null {
   return r
 }
 
+/** Why this schedule can never produce a task, or null when it can. */
+export function scheduleError(d: ScheduleDraft): string | null {
+  if (d.freq === 'once' && !d.onceDue) return 'Pick a due date & time, or choose “No schedule”.'
+  const timed = d.freq === 'daily' || d.freq === 'weekly' || d.freq === 'biweekly'
+  if (timed && d.times.length === 0) return 'Add at least one time for this schedule.'
+  if ((d.freq === 'weekly' || d.freq === 'biweekly') && d.byweekday.length === 0)
+    return 'Pick at least one day for this schedule.'
+  return null
+}
+
 /** True for schedules that repeat, i.e. can only live on a template. */
 export function isRecurring(freq: ScheduleFreq): boolean {
   return freq !== 'none' && freq !== 'once' && freq !== 'ad_hoc'
@@ -124,6 +134,7 @@ export default function ScheduleEditor({
   onChange,
   onceHint,
   freqs,
+  personAssigned = false,
   children,
 }: {
   value: ScheduleDraft
@@ -131,6 +142,8 @@ export default function ScheduleEditor({
   onceHint: string
   /** limit the chips (e.g. roles that cannot save recurring templates); default all */
   freqs?: ScheduleFreq[]
+  /** every task already goes to one named person, so the rota option does not apply */
+  personAssigned?: boolean
   /** notes shown under the schedule fields */
   children?: ReactNode
 }) {
@@ -294,6 +307,7 @@ export default function ScheduleEditor({
               Hours past each deadline before that task is marked missed and escalated to the Owner.
             </div>
           </div>
+          {!personAssigned && (
           <label className="flex cursor-pointer items-start gap-2 text-[12px] text-slate">
             <input
               type="checkbox"
@@ -306,6 +320,7 @@ export default function ScheduleEditor({
               when it is created (they get a notification). Nobody rostered = open to anyone at the store.
             </span>
           </label>
+          )}
         </div>
       )}
       {freq === 'on_clock_in' && (

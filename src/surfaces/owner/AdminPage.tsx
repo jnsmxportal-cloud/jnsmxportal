@@ -137,6 +137,8 @@ function TemplatesPanel() {
   const stats = templateStats(tasks)
   const { data: roles } = useRoles()
   const roleLabel = (id: string) => (roles ?? []).find((r) => r.id === id)?.name ?? 'a removed role'
+  const { data: allProfiles } = useProfiles()
+  const personName = (id: string) => (allProfiles ?? []).find((p) => p.id === id)?.full_name ?? 'a removed member'
 
   const runNow = async (t: TaskTemplate) => {
     const scope = templateStoreIds(t)
@@ -169,7 +171,7 @@ function TemplatesPanel() {
         await create.mutateAsync({
           title: t.title,
           storeIds: ids,
-          assignedTo: null,
+          assignedTo: t.assigned_to ?? null,
           assignedRoleId: t.assigned_role_id ?? null,
           dueAt: dueAt ? dueAt.toISOString() : null,
           cutoffAt: cutoffAt ? cutoffAt.toISOString() : null,
@@ -188,7 +190,9 @@ function TemplatesPanel() {
         storeIds.length === stores.length
           ? 'all stores'
           : `${storeIds.length} store${storeIds.length === 1 ? '' : 's'}`
-      toast(`“${t.title}” created for ${where} · unassigned, ${dueText}`)
+      toast(
+        `“${t.title}” created for ${where} · ${t.assigned_to ? `for ${personName(t.assigned_to)}` : 'unassigned'}, ${dueText}`,
+      )
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), 'error')
     }
@@ -235,6 +239,11 @@ function TemplatesPanel() {
                 {t.assigned_role_id && (
                   <>
                     {' '}· for <b className="font-semibold text-slate">{roleLabel(t.assigned_role_id)}</b>
+                  </>
+                )}
+                {t.assigned_to && (
+                  <>
+                    {' '}· assigned to <b className="font-semibold text-slate">{personName(t.assigned_to)}</b>
                   </>
                 )}
               </div>

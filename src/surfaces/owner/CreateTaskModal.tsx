@@ -1,16 +1,17 @@
 import { useState } from 'react'
 import { Check, ClipboardText, ListChecks, PencilSimple, Thermometer, X } from '@phosphor-icons/react'
 import { useAuth } from '../../auth/AuthProvider'
-import { useCreateTask, useProfiles } from '../../data/hooks'
+import { useCreateTask } from '../../data/hooks'
 import { recurrenceSummary, useSaveTemplate, useTemplates, type TaskTemplate } from '../../data/admin'
 import { useToast } from '../../components/Toast'
 import { categoryMeta, useCategories } from '../../data/categories'
-import { roleOf, useRoles } from '../../data/roles'
+import PersonPicker from '../../components/PersonPicker'
 import ScheduleEditor, {
   buildRecurrence,
   firstSlotDeadline,
   isRecurring,
   scheduleDraft,
+  scheduleError,
   todayIso,
   type ScheduleDraft,
   type ScheduleFreq,
@@ -33,16 +34,6 @@ const chip = (active: boolean) =>
 /** store ids a template is scoped to ([] = chain-wide) */
 function templateStores(t: TaskTemplate): string[] {
   return t.store_ids?.length ? t.store_ids : t.store_id ? [t.store_id] : []
-}
-
-/** Why this schedule can never produce a task, or null when it can. */
-function scheduleError(d: ScheduleDraft): string | null {
-  if (d.freq === 'once' && !d.onceDue) return 'Pick a due date & time, or choose “No schedule”.'
-  const timed = d.freq === 'daily' || d.freq === 'weekly' || d.freq === 'biweekly'
-  if (timed && d.times.length === 0) return 'Add at least one time for this schedule.'
-  if ((d.freq === 'weekly' || d.freq === 'biweekly') && d.byweekday.length === 0)
-    return 'Pick at least one day for this schedule.'
-  return null
 }
 
 /** templates can only be inserted by owners here (RLS), so recurring chips are owner-only */
@@ -69,10 +60,8 @@ function draftFromTemplate(t: TaskTemplate, canRecur: boolean): ScheduleDraft {
 export default function CreateTaskModal({ onClose }: { onClose: () => void }) {
   const { stores, profile } = useAuth()
   const canRecur = profile?.role === 'owner'
-  const { data: profiles } = useProfiles()
   const { data: templates } = useTemplates()
   const { data: categories } = useCategories()
-  const { data: roles } = useRoles()
   const create = useCreateTask()
   const saveTemplate = useSaveTemplate()
   const toast = useToast()
@@ -93,13 +82,15 @@ export default function CreateTaskModal({ onClose }: { onClose: () => void }) {
   const template =
     templateId === CUSTOM ? null : ((templates ?? []).find((t) => t.id === templateId) ?? null)
 
-  const recurrence = buildRecurrence(schedule)
+  // a named person gets every task, so the rota has nobody to pick
+  const recurrence = buildRecurrence(assignee ? { ...schedule, assignOnShift: false } : schedule)
   const recurring = isRecurring(schedule.freq)
   // the template's own schedule is already running, so nothing new needs scheduling
   const sameAsTemplate =
     recurring &&
     !!template &&
-    JSON.stringify(recurrence) === JSON.stringify(buildRecurrence(scheduleDraft(template.recurrence)))
+    JSON.stringify(recurrence) === JSON.stringify(buildRecurrence(scheduleDraft(template.recurrence))) &&
+    (assignee || null) === (template.assigned_to ?? null)
   const savesTemplate = recurring && !sameAsTemplate
   const firstDeadline = firstSlotDeadline(schedule)
   const extraTaskClock = firstDeadline || schedule.times[0]
@@ -107,7 +98,7 @@ export default function CreateTaskModal({ onClose }: { onClose: () => void }) {
   const extraTaskNextDay = !!firstDeadline && !!schedule.times[0] && firstDeadline < schedule.times[0]
 
   const pickTemplate = (t: TaskTemplate | null) => {
-    setAssignee('')
+    setAssignee(t?.assigned_to ?? '')
     if (!t) {
       // blank one-off: back to defaults
       setTemplateId(CUSTOM)
@@ -140,7 +131,12 @@ export default function CreateTaskModal({ onClose }: { onClose: () => void }) {
     const cols = taskDraftColumns(draft, template?.title || 'Untitled task')
     if (savesTemplate) {
       saveTemplate.mutate(
-        { ...cols, store_ids: storeIds.length === stores.length ? null : storeIds, recurrence },
+        {
+          ...cols,
+          store_ids: storeIds.length === stores.length ? null : storeIds,
+          recurrence,
+          assigned_to: assignee || null,
+        },
         {
           onSuccess: () => {
             toast(`Recurring template “${cols.title}” saved — the scheduler picks it up within a minute`)
@@ -314,31 +310,18 @@ export default function CreateTaskModal({ onClose }: { onClose: () => void }) {
             person={
               <div>
                 <label className={label}>Assign to a person (optional)</label>
-                <select
-                  value={savesTemplate ? '' : assignee}
-                  onChange={(e) => setAssignee(e.target.value)}
-                  disabled={savesTemplate}
-                  className={inputCls}
-                >
-                  <option value="">{roleId ? 'Anyone with this role' : 'Any on-shift'}</option>
-                  {(profiles ?? [])
-                    .filter(
-                      (p) =>
-                        !p.deactivated_at &&
-                        (roleId
-                          ? roleOf(roles, p)?.id === roleId
-                          : p.role === 'staff' || p.role === 'team_leader'),
-                    )
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.full_name}
-                      </option>
-                    ))}
-                </select>
-                {savesTemplate && (
+                <PersonPicker
+                  value={assignee}
+                  onChange={setAssignee}
+                  storeIds={storeIds}
+                  roleId={roleId}
+                  emptyLabel={roleId ? 'Anyone with this role' : 'Anyone at the store'}
+                />
+                {recurring && (
                   <div className="mt-1.5 text-[11.5px] text-muted">
-                    Recurring tasks go to {roleId ? 'everyone with the role above' : 'whoever is on shift'}; they
-                    can’t be assigned to one person.
+                    {assignee
+                      ? 'Every task this schedule creates goes to this person only. Days they are off: leave those days out of the schedule below.'
+                      : `Each task goes to ${roleId ? 'everyone with the role above' : 'everyone at the store'}. Pick a person to make it theirs every time.`}
                   </div>
                 )}
               </div>
@@ -350,6 +333,7 @@ export default function CreateTaskModal({ onClose }: { onClose: () => void }) {
                   value={schedule}
                   onChange={setSchedule}
                   freqs={canRecur ? undefined : NON_OWNER_FREQS}
+                  personAssigned={!!assignee}
                   onceHint="Creates this task once, for every selected store. Staff see it under its due date; it does not repeat."
                 >
                   <div className="mt-2.5 rounded-lg border border-line bg-white px-3 py-2 text-[11.5px] text-slate empty:hidden">

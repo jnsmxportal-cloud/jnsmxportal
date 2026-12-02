@@ -64,6 +64,8 @@ export interface TaskTemplate {
   is_temperature_log: boolean
   /** role the template's tasks are for; null = anyone at the store */
   assigned_role_id?: string | null
+  /** member every generated task goes to; null = whoever the role / rota rules pick */
+  assigned_to?: string | null
 }
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']

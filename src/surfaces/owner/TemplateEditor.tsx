@@ -3,6 +3,7 @@ import { Check, X } from '@phosphor-icons/react'
 import { useAuth } from '../../auth/AuthProvider'
 import { useToast } from '../../components/Toast'
 import { recurrenceSummary, useSaveTemplate, type TaskTemplate } from '../../data/admin'
+import PersonPicker from '../../components/PersonPicker'
 import ScheduleEditor, { buildRecurrence, scheduleDraft } from '../../components/ScheduleEditor'
 import TaskFormFields, {
   emptyTaskDraft,
@@ -44,6 +45,7 @@ export default function TemplateEditor({
   const toggleStore = (id: string) =>
     setStoreIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
   const [schedule, setSchedule] = useState(() => scheduleDraft(template?.recurrence))
+  const [assignee, setAssignee] = useState<string>(template?.assigned_to ?? '')
 
   const doSave = () => {
     if (schedule.freq === 'once' && !schedule.onceDue) {
@@ -56,7 +58,9 @@ export default function TemplateEditor({
         id: template?.id,
         ...cols,
         store_ids: chainWide ? null : storeIds,
-        recurrence: buildRecurrence(schedule),
+        // a named person gets every task, so the rota has nobody to pick
+        recurrence: buildRecurrence(assignee ? { ...schedule, assignOnShift: false } : schedule),
+        assigned_to: assignee || null,
       },
       {
         onSuccess: () => {
@@ -135,12 +139,30 @@ export default function TemplateEditor({
                 </div>
               </div>
             }
+            person={
+              <div>
+                <label className={label}>Assign to a person (optional)</label>
+                <PersonPicker
+                  value={assignee}
+                  onChange={setAssignee}
+                  storeIds={storeIds}
+                  roleId={draft.roleId}
+                  emptyLabel={draft.roleId ? 'Anyone with the role above' : 'Anyone at the store'}
+                />
+                <div className="mt-1.5 text-[11px] text-muted">
+                  {assignee
+                    ? 'Every task this template creates goes to this person only, and they are notified each time. Days they are off: leave those days out of the schedule below.'
+                    : 'Pick a person to make every task from this template theirs.'}
+                </div>
+              </div>
+            }
             schedule={
               <div>
                 <label className={label}>Schedule</label>
                 <ScheduleEditor
                   value={schedule}
                   onChange={setSchedule}
+                  personAssigned={!!assignee}
                   onceHint="Creates this task once, for every store in scope, as soon as you save. Staff see it under its due date; it does not repeat."
                 >
                   {schedule.freq === 'once' && template?.recurrence?.freq === 'once' && (
